@@ -46,9 +46,18 @@ def test_bootstrap_then_notify(monkeypatch):
         new = [{"source": "tg:duma_gov_ru", "ext_id": "duma_gov_ru/10", "url": "https://t.me/duma_gov_ru/10",
                 "published": today, "title": "Госдума", "text": "Госдума приняла в первом чтении законопроект № 38674-9 о ЕТОР Арктической зоны."}]
         pipeline.process(con, new, enrich=False)
+        # ЕТОР без упоминания КМНС: в обзоры, но не в канал
+        assert bot.notify(con, tg) == 0 and not pipeline.pending_events(con)
+        # после /watch этот же номер идет в канал
+        bot.cmd_watch(con, "38674-9")
+        pipeline.process(con, [{"source": "tg:duma_gov_ru", "ext_id": "duma_gov_ru/11", "url": "https://t.me/duma_gov_ru/11",
+                                "published": today, "title": "Госдума", "text": "Госдума приняла во втором чтении законопроект № 38674-9."}], enrich=False)
+        assert bot.notify(con, tg) == 1 and "38674-9" in tg.sent[-1][1]
+        # 557966-8 прямо про КМНС: в канал
+        new2 = [{"source": "tg:sovfedinfo", "ext_id": "sf/1", "url": "https://t.me/sovfedinfo/1", "published": today,
+                 "title": "СФ", "text": "Законопроект № 557966-8 о правах коренных малочисленных народов отозван."}]
+        pipeline.process(con, new2, enrich=False)
         assert bot.notify(con, tg) == 1
-        assert "38674-9" in tg.sent[-1][1]
-        assert bot.notify(con, tg) == 0
 
 
 def test_commands():

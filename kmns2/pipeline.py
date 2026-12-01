@@ -169,7 +169,10 @@ def run_once(con) -> dict:
 
 def pending_events(con) -> list:
     return con.execute(
-        """SELECT e.*, i.number, i.title, i.kind, i.key FROM events e JOIN initiatives i ON i.id=e.initiative_id
+        """SELECT e.*, i.number, i.title, i.kind, i.key,
+                  (i.watch=1 OR EXISTS(SELECT 1 FROM item_initiative l JOIN items it ON it.id=l.item_id
+                                       WHERE l.initiative_id=i.id AND it.relevance>=3 AND it.is_raipon=0)) AS strong
+           FROM events e JOIN initiatives i ON i.id=e.initiative_id
            WHERE e.notified=0 ORDER BY e.date, e.id""").fetchall()
 
 

@@ -80,7 +80,8 @@ def notify(con, tg: Telegram):
     evs = pipeline.pending_events(con)
     # события старше 30 дней, найденные задним числом, не шлем в канал (они видны в обзорах)
     cutoff = (datetime.now(config.TZ).date() - timedelta(days=30)).isoformat()
-    fresh = [e for e in evs if (e["date"] or "9999") >= cutoff]
+    # в канал: только прямо про КМНС или номера из /watch; отраслевые находки идут только в обзоры
+    fresh = [e for e in evs if e["strong"] and (e["date"] or "9999") >= cutoff]
     for i in range(0, len(fresh), 8):
         tg.send(config.CHANNEL_ID, digest.events_message(fresh[i:i + 8]))
     con.executemany("UPDATE events SET notified=1 WHERE id=?", [(e["id"],) for e in evs])
