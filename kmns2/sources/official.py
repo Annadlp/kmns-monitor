@@ -25,10 +25,11 @@ PRAVO_BLOCKS = [
 
 
 def pravo() -> list[dict]:
-    items, errors = [], []
+    items, errors, answered = [], [], 0
     for path, label in PRAVO_BLOCKS:
         try:
             soup = BeautifulSoup(get(f"{PRAVO}/{path}").text, "lxml")
+            answered += 1
         except Exception as e:
             errors.append(f"{label}: {e}")
             continue
@@ -41,8 +42,10 @@ def pravo() -> list[dict]:
             items.append({"source": "pravo.gov.ru", "ext_id": href, "url": href,
                           "title": f"{label}: {title}", "text": title, "published": parse_date(ctx),
                           "official_act": 1})
-    if not items and errors:
+    if not answered:
         raise RuntimeError("; ".join(errors[:3]))
+    if not items:
+        raise RuntimeError(f"разделов ответило {answered}, но документов на страницах нет (сайт отдает данные иначе)")
     return items
 
 
