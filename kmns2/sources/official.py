@@ -12,40 +12,73 @@ from ..textutil import parse_date
 
 PRAVO = "http://publication.pravo.gov.ru"
 PRAVO_BLOCKS = [
-    # (раздел, подпись). Ведомства из v1 + федеральные блоки.
-    ("documents/foiv266/monthly", "Минсельхоз"),
-    ("documents/foiv090/monthly", "Минприроды"),
-    ("documents/foiv264/monthly", "Минвостокразвития"),
-    ("documents/foiv345/monthly", "ФАДН"),
-    ("documents/foiv270/monthly", "Росрыболовство"),
-    ("documents/foiv096/monthly", "Рослесхоз"),
-    ("documents/block/president/monthly", "Президент"),
-    ("documents/block/government/monthly", "Правительство"),
+    # (код раздела, подпись). Сначала пробуем ленту последних документов /documents/block/<код>,
+    # она не обнуляется в начале месяца; если ее нет, берем /documents/<код>/weekly.
+    ("president", "Президент"),
+    ("government", "Правительство"),
+    ("foiv266", "Минсельхоз"),
+    ("foiv090", "Минприроды"),
+    ("foiv264", "Минвостокразвития"),
+    ("foiv345", "ФАДН"),
+    ("foiv270", "Росрыболовство"),
+    ("foiv096", "Рослесхоз"),
 ]
+_PUB = re.compile(r"Дата опубликования:\s*(\d{2}\.\d{2}\.\d{4})")
 
 
-def pravo() -> list[dict]:
-    items, errors, answered = [], [], 0
-    for path, label in PRAVO_BLOCKS:
-        try:
-            soup = BeautifulSoup(get(f"{PRAVO}/{path}").text, "lxml")
-            answered += 1
-        except Exception as e:
-            errors.append(f"{label}: {e}")
+def parse_pravo_page(html: str, label: str) -> list[dict]:
+    soup = BeautifulSoup(html, "lxml")
+    items, seen = [], set()
+    for a in soup.select("a[href*='/document/']"):
+        href = urljoin(PRAVO, a.get("href", ""))
+        if not re.search(r"/document/\d{10,}", href) or href in seen:
             continue
-        for a in soup.select("a[href*='/document/']"):
-            title = a.get_text(" ", strip=True)
-            if len(title) < 15:
+        # карточка документа: поднимаемся до блока, где есть и название, и дата опубликования
+        box = a
+        for _ in range(4):
+            if box.parent is None or _PUB.search(box.get_text(" ", strip=True)):
+                break
+            box = box.parent
+        ctx = box.get_text(" ", strip=True)
+        title = a.get_text(" ", strip=True)
+        if len(title) < 15:
+            continue
+        seen.add(href)
+        m = _PUB.search(ctx)
+        text = _PUB.sub("", ctx).replace("Скачать PDF", "").strip() or title
+        items.append({"source": "pravo.gov.ru", "ext_id": href, "url": href,
+                      "title": f"{label}: {title}", "text": text,
+                      "published": parse_date(m.group(1)) if m else parse_date(ctx),
+                      "official_act": 1})
+    return items
+
+
+def pravo(pages: int = 2) -> list[dict]:
+    items, errors, answered = [], [], 0
+    for code, label in PRAVO_BLOCKS:
+        got = None
+        for path in (f"documents/block/{code}", f"documents/{code}/weekly"):
+            try:
+                html = get(f"{PRAVO}/{path}").text
+            except Exception as e:
+                errors.append(f"{label} {path}: {e}")
                 continue
-            href = urljoin(PRAVO, a.get("href", ""))
-            ctx = a.find_parent().get_text(" ", strip=True) if a.find_parent() else ""
-            items.append({"source": "pravo.gov.ru", "ext_id": href, "url": href,
-                          "title": f"{label}: {title}", "text": title, "published": parse_date(ctx),
-                          "official_act": 1})
+            answered += 1
+            got = parse_pravo_page(html, label)
+            for i in range(2, pages + 1):
+                if not got or "block" not in path:
+                    break
+                try:
+                    got += parse_pravo_page(get(f"{PRAVO}/{path}", params={"index": i}).text, label)
+                except Exception:
+                    break
+            if got:
+                break
+        items += got or []
     if not answered:
         raise RuntimeError("; ".join(errors[:3]))
     if not items:
-        raise RuntimeError(f"разделов ответило {answered}, но документов на страницах нет (сайт отдает данные иначе)")
+        raise RuntimeError(f"разделов ответило {answered}, но ссылок на документы нет")
     return items
 
 
