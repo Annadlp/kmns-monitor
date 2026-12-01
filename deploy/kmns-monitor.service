@@ -1,0 +1,21 @@
+[Unit]
+Description=KMNS-Monitor v2 (законодательство и КМНС)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kmns
+WorkingDirectory=/opt/kmns-monitor
+EnvironmentFile=/etc/kmns-monitor.env
+ExecStart=/opt/kmns-monitor/.venv/bin/python -m kmns2 run
+Restart=always
+RestartSec=30
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/kmns-monitor/data
+
+[Install]
+WantedBy=multi-user.target
